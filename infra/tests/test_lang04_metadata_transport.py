@@ -141,3 +141,19 @@ def test_an_unparseable_document_names_the_verifier(lib, tmp_path):
     passed, detail, _ = auditor.gate_workspace_shape()
     assert not passed
     assert "did not parse" in detail and "not in the submission" in detail
+
+
+def test_structure_auditor_reads_metadata_json(lib, tmp_path):
+    build, _, vlib = lib
+    import structure
+    document = _metadata_json(40)
+    outcome, _ = _outcome(build, vlib, document)
+    rehydrated = _cross_process(build, outcome)
+    contract = {"state_b": {"crates": [{"name": f"crate{i}", "version": "1.0.0"} for i in range(40)]}}
+    auditor = structure.StructureAuditor(
+        repo=tmp_path / "repo", outcome=rehydrated, contract=contract,
+        scratch=tmp_path / "scratch", log=vlib.Log(None),
+    )
+    assert len(auditor.packages()) == 40
+    passed, detail = auditor.check_crate_versions()
+    assert passed, detail

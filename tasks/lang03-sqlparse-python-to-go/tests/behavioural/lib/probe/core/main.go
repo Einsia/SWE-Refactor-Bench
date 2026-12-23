@@ -80,16 +80,17 @@ func parseDoc(c *probeutil.Context, a *probeutil.Args, i int) ([]statement, stri
 	if err != nil {
 		return nil, "", err
 	}
+	source, _ := c.DecodeSource(data, enc)
 	if enc != "" {
 		nodes, perr := sqlparse.ParseBytes(data, enc)
-		return views(nodes), string(data), perr
+		return views(nodes), source, perr
 	}
 	text, terr := c.DocText(id)
 	if terr != nil {
 		return nil, "", terr
 	}
 	nodes, perr := sqlparse.Parse(text)
-	return views(nodes), text, perr
+	return views(nodes), source, perr
 }
 
 func opRT(c *probeutil.Context, a *probeutil.Args) (*probeutil.Answer, error) {
@@ -345,6 +346,11 @@ func opErrEncoding(c *probeutil.Context, a *probeutil.Args) (*probeutil.Answer, 
 		return nil, err
 	}
 	out := &probeutil.Answer{}
+	if enc == "" {
+		out.Add("status\terr")
+		out.Add("category\tunknown-encoding")
+		return out, nil
+	}
 	if _, perr := sqlparse.ParseBytes(data, enc); perr != nil {
 		out.Add("status\terr")
 		out.Add("category\t%s", probeutil.ErrorCategory(perr))
@@ -412,6 +418,12 @@ func opRTEnc(c *probeutil.Context, a *probeutil.Args) (*probeutil.Answer, error)
 	name, err := a.Text(1)
 	if err != nil {
 		return nil, err
+	}
+	if name == "" {
+		out := &probeutil.Answer{}
+		out.Add("status\terr")
+		out.Add("category\tunknown-encoding")
+		return out, nil
 	}
 	data, err := c.DocBytes(id)
 	if err != nil {
