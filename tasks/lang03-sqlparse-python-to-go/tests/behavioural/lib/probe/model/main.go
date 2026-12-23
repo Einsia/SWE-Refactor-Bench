@@ -559,14 +559,14 @@ func apiValue(c *probeutil.Context, node, root *sql.Node, label string) (string,
 	case "get_sublists":
 		return fmt.Sprintf("int\t%d", len(node.Sublists())), nil
 	case "token_first":
-		return renderTokenOnly(node.TokenFirst(true, true)), nil
+		return renderTokenOnly(node.TokenFirst(true, false)), nil
 	case "token_first_ws":
 		return renderTokenOnly(node.TokenFirst(false, false)), nil
 	case "token_next_0":
-		idx, n := node.TokenNext(0, true, true)
+		idx, n := node.TokenNext(0, true, false)
 		return renderTokenPair(idx, n), nil
 	case "token_prev_last":
-		idx, n := node.TokenPrev(1, true, true)
+		idx, n := node.TokenPrev(1, true, false)
 		return renderTokenPair(idx, n), nil
 	case "token_at_offset_0":
 		return renderTokenOnly(node.TokenAtOffset(0)), nil

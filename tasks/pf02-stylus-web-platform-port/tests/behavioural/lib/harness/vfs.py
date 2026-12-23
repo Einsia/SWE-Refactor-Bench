@@ -15,7 +15,7 @@ from . import layout
 
 #: Extensions worth mounting.  Everything a case reads, nothing else.
 MOUNT_SUFFIXES = frozenset(
-    {".styl", ".css", ".json", ".png", ".gif", ".jpeg", ".jpg", ".svg", ".map", ".deps", ".txt"}
+    {"", ".styl", ".css", ".json", ".png", ".gif", ".jpeg", ".jpg", ".svg", ".map", ".deps", ".txt"}
 )
 
 

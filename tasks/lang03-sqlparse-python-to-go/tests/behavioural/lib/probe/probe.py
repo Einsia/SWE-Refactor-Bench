@@ -602,8 +602,8 @@ def op_fmt(ctx: Context, a: Args) -> bytes:
 
     options = ctx.preset(a.name(0))
     doc_id = a.doc_id(1)
-    encoding = a.doc_encoding(1)
     try:
+        encoding = a.doc_encoding(1)
         if encoding:
             result = sqlparse.format(ctx.doc_bytes(doc_id), encoding, **options)
         else:

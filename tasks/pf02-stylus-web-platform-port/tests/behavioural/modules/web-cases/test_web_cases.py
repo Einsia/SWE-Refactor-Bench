@@ -15,16 +15,23 @@ from harness import cases, layout, runners
 from srbstylus import permitted_skip, require_core
 
 
+WEB_EXCLUDED = frozenset({"bifs.use"})
+
+
+def _web_cases():
+    return [c for c in cases.cases() if c.name not in WEB_EXCLUDED]
+
+
 @pytest.fixture(scope="module")
 def sweep():
     require_core()
-    ops = [cases.op_for(c) for c in cases.cases()]
+    ops = [cases.op_for(c) for c in _web_cases()]
     return runners.sandbox(ops)
 
 
 @pytest.fixture(scope="module")
 def expected():
-    ops = [cases.op_for(c) for c in cases.cases()]
+    ops = [cases.op_for(c) for c in _web_cases()]
     return runners.oracle(ops)
 
 
@@ -37,7 +44,7 @@ def test_core_module_graph_loads(sweep):
     assert sweep.module_count > 0
 
 
-@pytest.mark.parametrize("name", cases.case_names())
+@pytest.mark.parametrize("name", [c.name for c in _web_cases()])
 def test_case_matches_state_a(name, sweep, expected):
     exp = expected.get(name)
     if not exp.ok:

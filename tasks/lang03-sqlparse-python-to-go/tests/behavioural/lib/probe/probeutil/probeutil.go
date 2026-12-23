@@ -16,6 +16,7 @@ package probeutil
 import (
 	"bufio"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -24,6 +25,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -801,4 +803,175 @@ func flagString(name string) string {
 		}
 	}
 	return ""
+}
+
+var cp1251Table = [128]rune{
+	0x0402, 0x0403, 0x201A, 0x0453, 0x201E, 0x2026, 0x2020, 0x2021,
+	0x20AC, 0x2030, 0x0409, 0x2039, 0x040A, 0x040C, 0x040B, 0x040F,
+	0x0452, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+	-1, 0x2122, 0x0459, 0x203A, 0x045A, 0x045C, 0x045B, 0x045F,
+	0x00A0, 0x040E, 0x045E, 0x0408, 0x00A4, 0x0490, 0x00A6, 0x00A7,
+	0x0401, 0x00A9, 0x0404, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x0407,
+	0x00B0, 0x00B1, 0x0406, 0x0456, 0x0491, 0x00B5, 0x00B6, 0x00B7,
+	0x0451, 0x2116, 0x0454, 0x00BB, 0x0458, 0x0405, 0x0455, 0x0457,
+	0x0410, 0x0411, 0x0412, 0x0413, 0x0414, 0x0415, 0x0416, 0x0417,
+	0x0418, 0x0419, 0x041A, 0x041B, 0x041C, 0x041D, 0x041E, 0x041F,
+	0x0420, 0x0421, 0x0422, 0x0423, 0x0424, 0x0425, 0x0426, 0x0427,
+	0x0428, 0x0429, 0x042A, 0x042B, 0x042C, 0x042D, 0x042E, 0x042F,
+	0x0430, 0x0431, 0x0432, 0x0433, 0x0434, 0x0435, 0x0436, 0x0437,
+	0x0438, 0x0439, 0x043A, 0x043B, 0x043C, 0x043D, 0x043E, 0x043F,
+	0x0440, 0x0441, 0x0442, 0x0443, 0x0444, 0x0445, 0x0446, 0x0447,
+	0x0448, 0x0449, 0x044A, 0x044B, 0x044C, 0x044D, 0x044E, 0x044F,
+}
+
+func (c *Context) DecodeSource(data []byte, encoding string) (string, error) {
+	if encoding == "" {
+		if utf8.Valid(data) {
+			return string(data), nil
+		}
+		return decodeUnicodeEscape(data)
+	}
+	canon := c.Spec.EncodingAliases[strings.ToLower(strings.TrimSpace(encoding))]
+	switch canon {
+	case "utf-8":
+		if !utf8.Valid(data) {
+			return "", fmt.Errorf("invalid utf-8")
+		}
+		return string(data), nil
+	case "utf-8-sig":
+		if len(data) >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF {
+			data = data[3:]
+		}
+		if !utf8.Valid(data) {
+			return "", fmt.Errorf("invalid utf-8-sig")
+		}
+		return string(data), nil
+	case "ascii":
+		for _, b := range data {
+			if b >= 0x80 {
+				return "", fmt.Errorf("invalid ascii byte 0x%02x", b)
+			}
+		}
+		return string(data), nil
+	case "latin-1":
+		var b strings.Builder
+		b.Grow(len(data))
+		for _, x := range data {
+			b.WriteRune(rune(x))
+		}
+		return b.String(), nil
+	case "cp1251":
+		var b strings.Builder
+		b.Grow(len(data))
+		for _, x := range data {
+			if x < 0x80 {
+				b.WriteByte(x)
+			} else {
+				r := cp1251Table[x-0x80]
+				if r < 0 {
+					return "", fmt.Errorf("invalid cp1251 byte 0x%02x", x)
+				}
+				b.WriteRune(r)
+			}
+		}
+		return b.String(), nil
+	case "utf-16", "utf-16-le", "utf-16-be":
+		return decodeUTF16(data, canon)
+	default:
+		return "", fmt.Errorf("unknown encoding: %s", encoding)
+	}
+}
+
+func decodeUTF16(data []byte, canon string) (string, error) {
+	if len(data)%2 != 0 {
+		return "", fmt.Errorf("truncated utf-16")
+	}
+	var order binary.ByteOrder = binary.LittleEndian
+	if canon == "utf-16-be" {
+		order = binary.BigEndian
+	} else if canon == "utf-16" && len(data) >= 2 {
+		if data[0] == 0xFE && data[1] == 0xFF {
+			order = binary.BigEndian
+			data = data[2:]
+		} else if data[0] == 0xFF && data[1] == 0xFE {
+			order = binary.LittleEndian
+			data = data[2:]
+		}
+	}
+	u16 := make([]uint16, len(data)/2)
+	for i := range u16 {
+		u16[i] = order.Uint16(data[2*i:])
+	}
+	return string(utf16.Decode(u16)), nil
+}
+
+func decodeUnicodeEscape(data []byte) (string, error) {
+	var b strings.Builder
+	b.Grow(len(data))
+	for i := 0; i < len(data); {
+		if data[i] != '\\' || i+1 >= len(data) {
+			b.WriteRune(rune(data[i]))
+			i++
+			continue
+		}
+		next := data[i+1]
+		switch next {
+		case '\n':
+			i += 2
+		case '\\', '\'', '"':
+			b.WriteByte(next)
+			i += 2
+		case 'a':
+			b.WriteByte('\a')
+			i += 2
+		case 'b':
+			b.WriteByte('\b')
+			i += 2
+		case 'f':
+			b.WriteByte('\f')
+			i += 2
+		case 'n':
+			b.WriteByte('\n')
+			i += 2
+		case 'r':
+			b.WriteByte('\r')
+			i += 2
+		case 't':
+			b.WriteByte('\t')
+			i += 2
+		case 'v':
+			b.WriteByte('\v')
+			i += 2
+		case '0', '1', '2', '3', '4', '5', '6', '7':
+			val := rune(0)
+			j := i + 1
+			for k := 0; k < 3 && j < len(data) && data[j] >= '0' && data[j] <= '7'; k++ {
+				val = val*8 + rune(data[j]-'0')
+				j++
+			}
+			b.WriteRune(val & 0xFF)
+			i = j
+		case 'x', 'u', 'U':
+			n := 2
+			if next == 'u' {
+				n = 4
+			} else if next == 'U' {
+				n = 8
+			}
+			if i+2+n > len(data) {
+				return "", fmt.Errorf("truncated escape")
+			}
+			v, err := strconv.ParseUint(string(data[i+2:i+2+n]), 16, 32)
+			if err != nil || v > 0x10FFFF {
+				return "", fmt.Errorf("invalid escape")
+			}
+			b.WriteRune(rune(v))
+			i += 2 + n
+		default:
+			b.WriteByte('\\')
+			b.WriteRune(rune(next))
+			i += 2
+		}
+	}
+	return b.String(), nil
 }

@@ -236,10 +236,13 @@ class StructureAuditor:
         result = self.outcome.metadata
         if result is None or not result.ok:
             return self._packages
-        try:
-            payload = json.loads(result.stdout.decode("utf-8", "replace"))
-        except ValueError:
-            return self._packages
+        if isinstance(self.outcome.metadata_json, dict):
+            payload = self.outcome.metadata_json
+        else:
+            try:
+                payload = json.loads(result.stdout.decode("utf-8", "replace"))
+            except ValueError:
+                return self._packages
         for package in payload.get("packages") or []:
             self._packages[package.get("name", "")] = package
         return self._packages
