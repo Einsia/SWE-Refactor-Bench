@@ -432,7 +432,7 @@ class Builder:
             ["cargo", "metadata", "--format-version", "1", "--no-deps",
              "--offline", "--locked"],
             cwd=self.repo, env=self.env(), timeout=METADATA_TIMEOUT,
-            log=self.log, label="cargo-metadata",
+            log=self.log, label="cargo-metadata", full_capture=True,
         )
         if not result.ok:
             # `--locked` fails when Cargo.lock is absent or stale.  That is worth
@@ -443,7 +443,7 @@ class Builder:
                 ["cargo", "metadata", "--format-version", "1", "--no-deps",
                  "--offline"],
                 cwd=self.repo, env=self.env(), timeout=METADATA_TIMEOUT,
-                log=self.log, label="cargo-metadata-unlocked",
+                log=self.log, label="cargo-metadata-unlocked", full_capture=True,
             )
         self.outcome.metadata = result
         return result
