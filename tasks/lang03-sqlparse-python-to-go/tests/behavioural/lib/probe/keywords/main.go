@@ -176,13 +176,13 @@ func opKeyword(c *probeutil.Context, a *probeutil.Args) (*probeutil.Answer, erro
 	// against the same tables, so this line and the ttype line cannot disagree
 	// about what the tables contain -- only about which one won.
 	upper := strings.ToUpper(word)
-	line := "tables"
+	tables := []string{}
 	for _, name := range tableOrder() {
 		if _, ok := keywords.Table(name)[upper]; ok {
-			line += "\t" + name
+			tables = append(tables, name)
 		}
 	}
-	out.Add("%s", line)
+	out.Add("tables\t%s", strings.Join(tables, "\t"))
 	return out, nil
 }
 

@@ -234,6 +234,7 @@ def _goals(dialect: str, config: str, publish_dir: Path | None) -> list[str]:
             # And a settings file with `<offline>` dropped, because the goal is
             # refused outright otherwise.  See `_deploy_settings`.
             return [_MVN, "-B", "--settings", str(_deploy_settings()),
+                    "-Prelease", "-Dgpg.skip=true", "-Dmaven.javadoc.skip=true",
                     "clean", "deploy", "-DskipTests",
                     "-Dmaven.install.skip=true",
                     "-DaltDeploymentRepository=srb::default::file://%s"

@@ -141,3 +141,42 @@ def test_an_unparseable_document_names_the_verifier(lib, tmp_path):
     passed, detail, _ = auditor.gate_workspace_shape()
     assert not passed
     assert "did not parse" in detail and "not in the submission" in detail
+
+
+def test_structure_auditor_reads_metadata_json(lib, tmp_path):
+    build, _, vlib = lib
+    import structure
+    document = _metadata_json(40)
+    outcome, _ = _outcome(build, vlib, document)
+    rehydrated = _cross_process(build, outcome)
+    contract = {"state_b": {"crates": [{"name": f"crate{i}", "version": "1.0.0"} for i in range(40)]}}
+    auditor = structure.StructureAuditor(
+        repo=tmp_path / "repo", outcome=rehydrated, contract=contract,
+        scratch=tmp_path / "scratch", log=vlib.Log(None),
+    )
+    assert len(auditor.packages()) == 40
+    passed, detail = auditor.check_crate_versions()
+    assert passed, detail
+
+
+def test_structure_lockfile_allows_extra_workspace_member(lib, tmp_path):
+    build, _, vlib = lib
+    import structure
+    document = _metadata_json(40)
+    document["packages"].append({
+        "name": "xtask", "version": "0.1.0", "dependencies": [],
+        "targets": [{"kind": ["bin"], "name": "xtask", "src_path": "/w/xtask/src/main.rs"}],
+        "manifest_path": "/w/xtask/Cargo.toml",
+    })
+    outcome, _ = _outcome(build, vlib, document)
+    rehydrated = _cross_process(build, outcome)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "Cargo.lock").write_text('[[package]]\nname = "crate0"\nversion = "1.0.0"\n\n[[package]]\nname = "xtask"\nversion = "0.1.0"\n')
+    contract = {"state_b": {"crates": [{"name": f"crate{i}", "version": "1.0.0"} for i in range(40)]}}
+    auditor = structure.StructureAuditor(
+        repo=repo, outcome=rehydrated, contract=contract,
+        scratch=tmp_path / "scratch", log=vlib.Log(None),
+    )
+    passed, detail = auditor.check_lockfile_present()
+    assert passed, detail
